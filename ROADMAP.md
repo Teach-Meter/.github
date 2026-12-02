@@ -12,12 +12,16 @@
 *Fix correctness gaps and make local/CI workflows reliable before adding features.*
 
 ### Server
-- **Fix logout / auth leak (Issue #8)**: Audit `src/hooks/auth-hooks.ts` and `src/modules/auth/auth-routes.ts` so logged-out sessions cannot continue accessing protected user endpoints (short-lived token denylist in Redis or stricter route guards).
+- **Migrate Authentication to Supabase Auth (Issues #8, #36)**:
+  - Add `auth_id String @unique @db.Uuid` to `public.users` in `prisma/schema.prisma` (keeping existing `Int` primary/foreign keys intact).
+  - Update `src/hooks/auth-hooks.ts` to verify Supabase JWTs via JWKS and resolve `auth_id -> public.users` (with Redis caching).
+  - Replace `/auth/login`, `/register`, `/refresh`, `/logout` with a 2-step profile onboarding endpoint (`username`, `dob`, `sex`, `phone` with existing validation/profanity checks) and remove `bcryptjs` / custom refresh-token rotation.
+  - Provides email verification (`users.verified`), password reset, OAuth, and resolves Issue #8.
 - **Soft deletes (Issue #30)**: Add `deleted_at` to core tables in `prisma/schema.prisma` (`users`, `academics_profiles`, `institutes`, `positions`, reviews) and filter soft-deleted rows in services to preserve audit trails and avoid cascading data loss.
-- **Reproducible test DB**: Fix the broken test environment (`DATABASE_URL` in `.env` pointing to a missing Supabase tenant) with a local Docker Postgres or dedicated test DB so `pnpm test:run` and the Husky `pre-push` hook pass reliably.
-- **Account lifecycle**: Implement email verification (`users.verified`) and password reset flows.
+- **Reproducible test DB (Issue #35)**: Fix the broken test environment (`DATABASE_URL` in `.env` pointing to a missing Supabase tenant) with a local Docker Postgres or dedicated test DB, plus JWT mock / Supabase local CLI support for Vitest so `pnpm test:run` and the Husky `pre-push` hook pass reliably.
 
 ### Mobile
+- **Integrate `supabase_flutter` & 2-step onboarding**: Replace custom cookie-jar/refresh-token auth with `supabase_flutter`, wire the auth state stream into `AuthNotifier`, pass Supabase `session.accessToken` in Dio `Authorization: Bearer`, configure Google/Apple OAuth & deep links for email verification/password resets, and add a "Complete Profile" onboarding screen.
 - **Package rebrand cleanup**: Rename internal package from `insight_campus` to `teachmeter_mobile` in `pubspec.yaml` and imports, and verify Android/iOS application IDs and display names.
 - **Baseline CI & tests**: Add GitHub Actions for `flutter analyze` and `flutter test`, plus initial unit tests for `AuthNotifier` and repositories.
 
@@ -57,7 +61,7 @@
 *Move beyond text-only ratings into a richer social evaluation platform.*
 
 ### Server
-- **Media uploads**: Integrate object storage (Supabase Storage / Cloudflare R2 / S3) with signed upload URLs for teacher `profile_pic`, `cover_pic`, and review attachments.
+- **Media uploads**: Integrate **Supabase Storage** (leveraging native Supabase Auth RLS policies) with signed upload URLs for teacher `profile_pic`, `cover_pic`, and review attachments.
 - **Multimodal reviews (Issue #25)**: Extend reviews with optional course/subject tags, media attachments, helpfulness upvotes, and a flagging/reporting queue for moderation.
 - **Notifications**: Add notification records and Firebase Cloud Messaging (FCM) push delivery for review activity, helpfulness milestones, and claim updates.
 
